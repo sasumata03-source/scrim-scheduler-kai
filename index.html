@@ -1,0 +1,590 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Scrim Scheduler</title>
+<link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600&family=DM+Mono:wght@400;500&display=swap" rel="stylesheet">
+<style>
+:root {
+  --bg: #0f0f11;
+  --bg2: #17171a;
+  --bg3: #1e1e23;
+  --border: rgba(255,255,255,0.08);
+  --border2: rgba(255,255,255,0.14);
+  --text: #f0f0f2;
+  --text2: #8a8a96;
+  --text3: #55555f;
+  --accent: #4f8eff;
+  --green: #2dd4a0;
+  --red: #ff5a5a;
+  --orange: #ff8c42;
+  --purple: #9b7bff;
+  --radius: 10px;
+  --radius-lg: 14px;
+}
+* { box-sizing: border-box; margin: 0; padding: 0; }
+body { background: var(--bg); color: var(--text); font-family: 'DM Sans', sans-serif; font-size: 15px; min-height: 100vh; }
+
+.header { border-bottom: 1px solid var(--border); padding: 0 24px; display: flex; align-items: center; gap: 16px; height: 56px; }
+.logo { font-size: 15px; font-weight: 600; letter-spacing: 0.05em; font-family: 'DM Mono', monospace; }
+.logo span { color: var(--accent); }
+.sync-indicator { display: flex; align-items: center; gap: 6px; font-size: 12px; color: var(--text3); margin-left: 8px; }
+.sync-dot { width: 6px; height: 6px; border-radius: 50%; background: var(--text3); transition: background 0.3s; }
+.sync-dot.synced { background: var(--green); }
+.sync-dot.syncing { background: var(--orange); animation: pulse 1s infinite; }
+.sync-dot.error { background: var(--red); }
+@keyframes pulse { 0%,100%{opacity:1} 50%{opacity:0.4} }
+.tab-bar { display: flex; gap: 2px; margin-left: auto; }
+.tab { padding: 6px 14px; border-radius: 8px; border: none; background: none; cursor: pointer; font-size: 13px; font-family: 'DM Sans', sans-serif; color: var(--text2); font-weight: 500; transition: all 0.15s; }
+.tab:hover { background: var(--bg3); color: var(--text); }
+.tab.active { background: var(--bg3); color: var(--text); }
+
+.main { max-width: 720px; margin: 0 auto; padding: 32px 24px; }
+.view { display: none; }
+.view.active { display: block; }
+.card { background: var(--bg2); border: 1px solid var(--border); border-radius: var(--radius-lg); padding: 20px; margin-bottom: 16px; }
+.section-label { font-size: 11px; font-weight: 600; letter-spacing: 0.1em; color: var(--text3); text-transform: uppercase; margin-bottom: 14px; }
+
+.member-row { display: flex; align-items: center; gap: 10px; padding: 8px 0; border-bottom: 1px solid var(--border); }
+.member-row:last-of-type { border-bottom: none; }
+.avatar { border-radius: 50%; display: flex; align-items: center; justify-content: center; font-size: 11px; font-weight: 600; flex-shrink: 0; }
+.remove-btn { width: 26px; height: 26px; border: 1px solid var(--border2); border-radius: 50%; background: none; cursor: pointer; color: var(--text3); font-size: 15px; display: flex; align-items: center; justify-content: center; margin-left: auto; transition: all 0.15s; }
+.remove-btn:hover { border-color: var(--red); color: var(--red); }
+.add-row { display: flex; gap: 8px; margin-top: 14px; }
+.add-row input { flex: 1; padding: 8px 12px; border: 1px solid var(--border2); border-radius: var(--radius); background: var(--bg3); color: var(--text); font-size: 14px; font-family: 'DM Sans', sans-serif; outline: none; }
+.add-row input:focus { border-color: var(--accent); }
+.add-row input::placeholder { color: var(--text3); }
+
+.btn { padding: 8px 16px; border: 1px solid var(--border2); border-radius: var(--radius); background: none; cursor: pointer; font-size: 13px; font-family: 'DM Sans', sans-serif; color: var(--text); font-weight: 500; transition: all 0.15s; white-space: nowrap; }
+.btn:hover { background: var(--bg3); }
+.btn-primary { background: var(--accent); border-color: var(--accent); color: #fff; }
+.btn-primary:hover { background: #3a7aee; }
+.btn-green { background: var(--green); border-color: var(--green); color: #0a2e23; font-weight: 600; }
+.btn-green:hover { background: #24b88a; }
+.btn-sm { padding: 4px 10px; font-size: 12px; }
+
+.cal-nav-row { display: flex; align-items: center; gap: 12px; margin-bottom: 16px; }
+.cal-nav { width: 32px; height: 32px; border: 1px solid var(--border2); border-radius: var(--radius); background: none; cursor: pointer; color: var(--text); font-size: 16px; display: flex; align-items: center; justify-content: center; transition: background 0.15s; }
+.cal-nav:hover { background: var(--bg3); }
+.cal-title { font-size: 16px; font-weight: 600; }
+.cal-grid { display: grid; grid-template-columns: repeat(7, 1fr); gap: 4px; }
+.day-lbl { text-align: center; font-size: 11px; color: var(--text3); font-weight: 600; padding: 4px 0 8px; }
+.day-cell { border: 1px solid var(--border); border-radius: var(--radius); padding: 6px 5px; min-height: 58px; cursor: pointer; transition: border-color 0.15s; }
+.day-cell:hover { border-color: var(--border2); }
+.day-cell.empty { cursor: default; border-color: transparent; background: none; }
+.day-cell.today { border-color: var(--accent); }
+.day-num { font-size: 11px; color: var(--text3); text-align: right; margin-bottom: 5px; font-family: 'DM Mono', monospace; }
+.day-cell.today .day-num { color: var(--accent); font-weight: 600; }
+.slot-bars { display: flex; gap: 2px; }
+.slot-bar { height: 4px; border-radius: 2px; flex: 1; }
+
+.back-btn { display: inline-flex; align-items: center; gap: 8px; border: 1px solid var(--border2); border-radius: var(--radius); padding: 8px 14px; cursor: pointer; font-size: 13px; font-family: 'DM Sans', sans-serif; color: var(--text2); background: none; margin-bottom: 20px; transition: all 0.15s; }
+.back-btn:hover { color: var(--text); background: var(--bg3); }
+.detail-title { font-size: 18px; font-weight: 600; margin-bottom: 16px; }
+
+.slot-block { border: 1px solid var(--border); border-radius: var(--radius-lg); margin-bottom: 10px; overflow: hidden; }
+.slot-hdr { display: flex; align-items: center; justify-content: space-between; padding: 10px 14px; background: var(--bg3); }
+.slot-time { font-size: 13px; font-weight: 600; font-family: 'DM Mono', monospace; }
+.slot-members { padding: 8px 14px; }
+.slot-member-row { display: flex; align-items: center; gap: 10px; padding: 7px 0; border-bottom: 1px solid var(--border); }
+.slot-member-row:last-child { border-bottom: none; }
+
+/* ===== TOGGLE: green=ON, red=OFF ===== */
+.toggle-wrap { margin-left: auto; display: flex; align-items: center; gap: 8px; }
+.toggle-label { font-size: 12px; font-weight: 700; font-family: 'DM Mono', monospace; min-width: 28px; text-align: right; letter-spacing: 0.05em; }
+.toggle-label.on  { color: var(--green); }
+.toggle-label.off { color: var(--red); }
+.toggle-btn {
+  width: 54px; height: 28px;
+  border-radius: 14px;
+  border: none;
+  cursor: pointer;
+  position: relative;
+  flex-shrink: 0;
+  transition: background 0.25s;
+}
+.toggle-btn.on  { background: var(--green); }
+.toggle-btn.off { background: var(--red); }
+.toggle-knob {
+  position: absolute;
+  top: 4px;
+  width: 20px; height: 20px;
+  border-radius: 50%;
+  background: white;
+  transition: left 0.2s cubic-bezier(0.4,0,0.2,1);
+  box-shadow: 0 1px 4px rgba(0,0,0,0.5);
+  pointer-events: none;
+}
+.toggle-btn.on  .toggle-knob { left: 30px; }
+.toggle-btn.off .toggle-knob { left: 4px; }
+
+.player-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(130px, 1fr)); gap: 8px; margin-bottom: 20px; }
+.player-btn { padding: 12px 10px; border: 1px solid var(--border2); border-radius: var(--radius-lg); background: var(--bg2); cursor: pointer; font-size: 13px; font-weight: 500; font-family: 'DM Sans', sans-serif; color: var(--text); display: flex; align-items: center; gap: 10px; transition: all 0.15s; }
+.player-btn:hover { background: var(--bg3); }
+
+.status-bar { display: flex; align-items: center; gap: 10px; padding: 10px 16px; background: var(--bg2); border: 1px solid var(--border); border-radius: var(--radius); margin-bottom: 20px; font-size: 13px; }
+.status-dot { width: 8px; height: 8px; border-radius: 50%; flex-shrink: 0; }
+
+.summary-day { border-bottom: 1px solid var(--border); padding-bottom: 14px; margin-bottom: 14px; }
+.summary-day:last-child { border-bottom: none; margin-bottom: 0; padding-bottom: 0; }
+.summary-slot-row { display: flex; align-items: center; gap: 10px; margin-bottom: 6px; }
+.badge { padding: 3px 9px; border-radius: 20px; font-size: 11px; font-weight: 600; }
+.badge-full    { background: rgba(45,212,160,0.15); color: var(--green); }
+.badge-partial { background: rgba(255,140,66,0.15);  color: var(--orange); }
+.badge-none    { background: var(--bg3); color: var(--text3); border: 1px solid var(--border); }
+.mini-dots { display: flex; gap: 3px; margin-left: auto; }
+.mini-dot { width: 8px; height: 8px; border-radius: 50%; }
+.empty-msg { font-size: 13px; color: var(--text3); text-align: center; padding: 24px 0; }
+.notice { font-size: 12px; padding: 10px 14px; background: rgba(79,142,255,0.08); color: #7aaeff; border-radius: var(--radius); border: 1px solid rgba(79,142,255,0.2); line-height: 1.6; margin-bottom: 16px; }
+
+.modal-bg { display: none; position: fixed; inset: 0; background: rgba(0,0,0,0.7); z-index: 100; align-items: center; justify-content: center; }
+.modal-bg.open { display: flex; }
+.modal-box { background: var(--bg2); border: 1px solid var(--border2); border-radius: var(--radius-lg); padding: 28px; width: 320px; }
+.modal-title { font-size: 16px; font-weight: 600; margin-bottom: 6px; }
+.modal-sub { font-size: 13px; color: var(--text2); margin-bottom: 18px; }
+.modal-input { width: 100%; padding: 10px 12px; border: 1px solid var(--border2); border-radius: var(--radius); background: var(--bg3); color: var(--text); font-size: 15px; font-family: 'DM Mono', monospace; outline: none; margin-bottom: 12px; }
+.modal-input:focus { border-color: var(--accent); }
+.modal-err { font-size: 12px; color: var(--red); margin-bottom: 10px; display: none; }
+.modal-footer { display: flex; gap: 8px; justify-content: flex-end; }
+.loading { display: flex; align-items: center; justify-content: center; padding: 60px; color: var(--text3); font-size: 14px; }
+</style>
+</head>
+<body>
+
+<div class="header">
+  <div class="logo">SCRIM<span>.</span>SCHED</div>
+  <div class="sync-indicator">
+    <div class="sync-dot" id="sync-dot"></div>
+    <span id="sync-label">接続中...</span>
+  </div>
+  <div class="tab-bar">
+    <button class="tab active" id="tab-player" onclick="switchTab('player')">選手</button>
+    <button class="tab" id="tab-manager" onclick="tryManager()">管理</button>
+  </div>
+</div>
+
+<div class="main">
+  <div id="loading" class="loading">データを読み込み中...</div>
+  <div id="app" style="display:none">
+
+    <!-- PLAYER VIEW -->
+    <div class="view active" id="view-player">
+      <div id="player-step-select">
+        <div class="section-label" style="margin-bottom:14px">あなたは誰ですか？</div>
+        <div class="player-grid" id="player-btns"></div>
+        <div class="notice">自分の名前を選んで、参加できる日時をオンにしてください。入力は全デバイスにリアルタイムで同期されます。</div>
+      </div>
+      <div id="player-step-cal" style="display:none">
+        <div class="status-bar">
+          <div class="status-dot" id="player-dot"></div>
+          <span id="player-status-name" style="font-weight:600"></span>
+          <span style="color:var(--text2)">として入力中</span>
+          <button class="btn btn-sm" style="margin-left:auto" onclick="deselectPlayer()">変更</button>
+        </div>
+        <div id="p-cal-wrap">
+          <div class="cal-nav-row">
+            <button class="cal-nav" onclick="changeMonth('p',-1)">&#8249;</button>
+            <span class="cal-title" id="p-cal-title"></span>
+            <button class="cal-nav" onclick="changeMonth('p',1)">&#8250;</button>
+          </div>
+          <div class="cal-grid" id="p-day-labels"></div>
+          <div class="cal-grid" id="p-cal-grid" style="margin-bottom:1rem"></div>
+        </div>
+        <div id="p-day-detail" style="display:none">
+          <button class="back-btn" onclick="closePlayerDetail()">&#8592; カレンダーに戻る</button>
+          <div id="p-day-detail-content"></div>
+        </div>
+      </div>
+    </div>
+
+    <!-- MANAGER VIEW -->
+    <div class="view" id="view-manager">
+      <div class="section-label">メンバー管理</div>
+      <div class="card">
+        <div id="mgr-member-list"></div>
+        <div class="add-row">
+          <input type="text" id="mgr-new-member" placeholder="名前を入力..." />
+          <button class="btn btn-primary" onclick="addMember()">+ 追加</button>
+        </div>
+      </div>
+      <div id="m-cal-wrap">
+        <div class="section-label">カレンダー</div>
+        <div class="cal-nav-row">
+          <button class="cal-nav" onclick="changeMonth('m',-1)">&#8249;</button>
+          <span class="cal-title" id="m-cal-title"></span>
+          <button class="cal-nav" onclick="changeMonth('m',1)">&#8250;</button>
+        </div>
+        <div class="cal-grid" id="m-day-labels"></div>
+        <div class="cal-grid" id="m-cal-grid" style="margin-bottom:1rem"></div>
+      </div>
+      <div id="m-day-detail" style="display:none">
+        <button class="back-btn" onclick="closeMgrDetail()">&#8592; カレンダーに戻る</button>
+        <div id="m-day-detail-content"></div>
+      </div>
+      <div id="m-summary-section">
+        <div class="section-label">スクリム可能日まとめ</div>
+        <div class="card" id="m-summary"></div>
+      </div>
+    </div>
+
+  </div>
+</div>
+
+<!-- Password modal -->
+<div class="modal-bg" id="pw-modal">
+  <div class="modal-box">
+    <div class="modal-title">管理画面</div>
+    <div class="modal-sub">パスワードを入力してください</div>
+    <input type="password" class="modal-input" id="pw-input" placeholder="パスワード" onkeydown="if(event.key==='Enter')checkPw()" />
+    <div class="modal-err" id="pw-err">パスワードが違います</div>
+    <div style="font-size:11px;color:var(--text3);margin-bottom:14px">初期パスワード: <span style="font-family:'DM Mono',monospace;color:var(--text2)">manager</span></div>
+    <div class="modal-footer">
+      <button class="btn" onclick="closePwModal()">キャンセル</button>
+      <button class="btn btn-primary" onclick="checkPw()">入る</button>
+    </div>
+  </div>
+</div>
+
+<script type="module">
+import { initializeApp } from 'https://www.gstatic.com/firebasejs/10.12.0/firebase-app.js';
+import { getDatabase, ref, onValue, set } from 'https://www.gstatic.com/firebasejs/10.12.0/firebase-database.js';
+
+const MANAGER_PASSWORD = 'manager';
+const FIREBASE_URL = 'https://scrim-b7ff1-default-rtdb.firebaseio.com';
+
+const SLOTS = [
+  {id:'s0', label:'14:00 - 16:00'},
+  {id:'s1', label:'16:00 - 18:00'},
+  {id:'s2', label:'18:00 - 20:00'},
+  {id:'s3', label:'20:00 - 22:00'},
+  {id:'s4', label:'22:00 - 24:00'},
+];
+const SLOT_COLORS = ['#888797','#4f8eff','#2dd4a0','#ff8c42','#9b7bff'];
+const DAY_LABELS = ['日','月','火','水','木','金','土'];
+
+let members = [], nextId = 1, availability = {};
+let pYear, pMonth, mYear, mMonth;
+let selectedPlayer = null, pOpenDay = null, mOpenDay = null;
+let managerUnlocked = false;
+
+const today = new Date();
+pYear = mYear = today.getFullYear();
+pMonth = mMonth = today.getMonth();
+
+// Firebase
+const app = initializeApp({ databaseURL: FIREBASE_URL });
+const db = getDatabase(app);
+const dbRef = ref(db, 'scrim');
+
+setSyncState('syncing', '接続中...');
+
+onValue(dbRef, (snapshot) => {
+  const data = snapshot.val() || {};
+  members = data.members || [];
+  nextId = data.nextId || 1;
+  availability = data.availability || {};
+  document.getElementById('loading').style.display = 'none';
+  document.getElementById('app').style.display = 'block';
+  setSyncState('synced', '同期済み');
+  renderAll();
+  if (pOpenDay !== null) openPlayerDay(pOpenDay);
+  if (mOpenDay !== null) openMgrDay(mOpenDay);
+}, () => {
+  setSyncState('error', '接続エラー');
+  document.getElementById('loading').textContent = '接続できませんでした。ページを再読み込みしてください。';
+});
+
+function setSyncState(state, label) {
+  document.getElementById('sync-dot').className = 'sync-dot ' + state;
+  document.getElementById('sync-label').textContent = label;
+}
+
+async function saveData() {
+  setSyncState('syncing', '保存中...');
+  try {
+    await set(dbRef, { members, nextId, availability });
+    setSyncState('synced', '同期済み');
+  } catch(e) {
+    setSyncState('error', '保存失敗');
+  }
+}
+
+// 人数に関係なく均等に色相を分散して色を生成
+const mc = i => {
+  const total = Math.max(members.length, 1);
+  const hue = Math.round((i / total) * 360);
+  return `hsl(${hue}, 72%, 62%)`;
+};
+const getKey = (y,m,d) => `${y}-${String(m+1).padStart(2,'0')}-${String(d).padStart(2,'0')}`;
+function ensureDay(key) {
+  if (!availability[key]) availability[key] = {};
+  SLOTS.forEach(s => {
+    if (!availability[key][s.id]) availability[key][s.id] = {};
+    members.forEach(m => {
+      if (availability[key][s.id][m.id] === undefined) {
+        availability[key][s.id][m.id] = true;
+      }
+    });
+  });
+}
+const getSlotCount = (key, sid) => {
+  if (!availability[key]||!availability[key][sid]) return 0;
+  return members.filter(m => availability[key][sid][m.id]).length;
+};
+
+// Toggle HTML builder
+function mkToggle(id, on, clickExpr) {
+  return `<div class="toggle-wrap">
+    <span class="toggle-label ${on?'on':'off'}" id="lbl-${id}">${on?'OK':'NG'}</span>
+    <button class="toggle-btn ${on?'on':'off'}" id="${id}" onclick="${clickExpr}">
+      <div class="toggle-knob"></div>
+    </button>
+  </div>`;
+}
+function updateToggle(id, on) {
+  const btn = document.getElementById(id);
+  const lbl = document.getElementById('lbl-'+id);
+  if (!btn||!lbl) return;
+  btn.className = `toggle-btn ${on?'on':'off'}`;
+  lbl.className  = `toggle-label ${on?'on':'off'}`;
+  lbl.textContent = on ? 'OK' : 'NG';
+}
+
+// Tab / auth
+window.switchTab = t => {
+  ['player','manager'].forEach(v => {
+    document.getElementById('tab-'+v).classList.toggle('active', v===t);
+    document.getElementById('view-'+v).classList.toggle('active', v===t);
+  });
+};
+window.tryManager = () => {
+  if (managerUnlocked) { switchTab('manager'); return; }
+  document.getElementById('pw-modal').classList.add('open');
+  setTimeout(() => document.getElementById('pw-input').focus(), 50);
+};
+window.checkPw = () => {
+  if (document.getElementById('pw-input').value === MANAGER_PASSWORD) {
+    managerUnlocked = true; closePwModal(); switchTab('manager');
+  } else {
+    document.getElementById('pw-err').style.display = 'block';
+    document.getElementById('pw-input').value = '';
+  }
+};
+window.closePwModal = () => {
+  document.getElementById('pw-modal').classList.remove('open');
+  document.getElementById('pw-input').value = '';
+  document.getElementById('pw-err').style.display = 'none';
+};
+
+// Member management
+window.addMember = () => {
+  const inp = document.getElementById('mgr-new-member');
+  const name = inp.value.trim(); if (!name) return;
+  members.push({id: nextId++, name}); inp.value = ''; saveData();
+};
+window.removeMember = id => { members = members.filter(m => m.id !== id); saveData(); };
+
+function renderMgrMembers() {
+  const el = document.getElementById('mgr-member-list');
+  if (!members.length) { el.innerHTML = '<div class="empty-msg">メンバーがいません</div>'; return; }
+  el.innerHTML = members.map((m,i) => `
+    <div class="member-row">
+      <div class="avatar" style="width:32px;height:32px;background:${mc(i)}22;color:${mc(i)}">${m.name.slice(0,2)}</div>
+      <span style="font-size:14px;font-weight:500;flex:1">${m.name}</span>
+      <button class="remove-btn" onclick="removeMember(${m.id})">×</button>
+    </div>`).join('');
+}
+
+function renderPlayerBtns() {
+  const el = document.getElementById('player-btns');
+  if (!members.length) { el.innerHTML = '<div class="empty-msg">マネージャーがメンバーを追加してください</div>'; return; }
+  el.innerHTML = members.map((m,i) => `
+    <button class="player-btn" onclick="selectPlayer(${m.id})"
+      style="${selectedPlayer===m.id?`border-color:${mc(i)};border-width:2px`:''}">
+      <div class="avatar" style="width:26px;height:26px;font-size:11px;background:${mc(i)}22;color:${mc(i)}">${m.name.slice(0,2)}</div>
+      ${m.name}
+    </button>`).join('');
+}
+
+// Player flow
+window.selectPlayer = id => {
+  selectedPlayer = id;
+  const idx = members.findIndex(m => m.id === id);
+  document.getElementById('player-step-select').style.display = 'none';
+  document.getElementById('player-step-cal').style.display = 'block';
+  document.getElementById('player-dot').style.background = mc(idx);
+  document.getElementById('player-status-name').textContent = members[idx].name;
+  renderPlayerCal();
+};
+window.deselectPlayer = () => {
+  selectedPlayer = null; pOpenDay = null;
+  document.getElementById('player-step-select').style.display = 'block';
+  document.getElementById('player-step-cal').style.display = 'none';
+  document.getElementById('p-day-detail').style.display = 'none';
+  document.getElementById('p-cal-wrap').style.display = 'block';
+  renderPlayerBtns();
+};
+
+// Month navigation
+window.changeMonth = (who, delta) => {
+  if (who==='p') {
+    pMonth+=delta; if(pMonth>11){pMonth=0;pYear++;} if(pMonth<0){pMonth=11;pYear--;} renderPlayerCal();
+  } else {
+    mMonth+=delta; if(mMonth>11){mMonth=0;mYear++;} if(mMonth<0){mMonth=11;mYear--;} renderMgrCal();
+  }
+};
+
+// Calendar render
+function renderCalBase(y, m, lblId, gridId, clickFn) {
+  document.getElementById(lblId).innerHTML = DAY_LABELS.map(d=>`<div class="day-lbl">${d}</div>`).join('');
+  const first = new Date(y,m,1).getDay(), dim = new Date(y,m+1,0).getDate();
+  let html = '';
+  for(let i=0;i<first;i++) html+='<div class="day-cell empty"></div>';
+  for(let d=1;d<=dim;d++){
+    const key=getKey(y,m,d);
+    const isTod = y===today.getFullYear()&&m===today.getMonth()&&d===today.getDate();
+    let bars = SLOTS.map((s,si)=>{
+      const cnt=getSlotCount(key,s.id), op=members.length===0?0.08:cnt===0?0.08:cnt===members.length?1:0.4;
+      return`<div class="slot-bar" style="background:${SLOT_COLORS[si]};opacity:${op}"></div>`;
+    }).join('');
+    html+=`<div class="day-cell${isTod?' today':''}" onclick="${clickFn}(${d})">
+      <div class="day-num">${d}</div><div class="slot-bars">${bars}</div>
+    </div>`;
+  }
+  document.getElementById(gridId).innerHTML = html;
+}
+function renderPlayerCal() {
+  document.getElementById('p-cal-title').textContent=`${pYear}年 ${pMonth+1}月`;
+  renderCalBase(pYear,pMonth,'p-day-labels','p-cal-grid','openPlayerDay');
+}
+function renderMgrCal() {
+  document.getElementById('m-cal-title').textContent=`${mYear}年 ${mMonth+1}月`;
+  renderCalBase(mYear,mMonth,'m-day-labels','m-cal-grid','openMgrDay');
+}
+
+// Player day detail
+window.openPlayerDay = d => {
+  if (!selectedPlayer) return;
+  pOpenDay = d;
+  const key = getKey(pYear,pMonth,d);
+  ensureDay(key);
+  const dow = DAY_LABELS[new Date(pYear,pMonth,d).getDay()];
+  let html = `<div class="detail-title">${pMonth+1}月${d}日（${dow}）</div>`;
+  SLOTS.forEach((s,si) => {
+    const on = !!(availability[key][s.id]&&availability[key][s.id][selectedPlayer]);
+    html += `<div class="slot-block">
+      <div class="slot-hdr">
+        <span class="slot-time" style="color:${SLOT_COLORS[si]}">${s.label}</span>
+        ${mkToggle('ptog-'+s.id, on, `toggleP('${s.id}')`)}
+      </div>
+    </div>`;
+  });
+  document.getElementById('p-day-detail-content').innerHTML = html;
+  document.getElementById('p-day-detail').style.display = 'block';
+  document.getElementById('p-cal-wrap').style.display = 'none';
+};
+window.closePlayerDetail = () => {
+  pOpenDay = null;
+  document.getElementById('p-day-detail').style.display = 'none';
+  document.getElementById('p-cal-wrap').style.display = 'block';
+  renderPlayerCal();
+};
+window.toggleP = sid => {
+  const key = getKey(pYear,pMonth,pOpenDay);
+  ensureDay(key);
+  availability[key][sid][selectedPlayer] = !availability[key][sid][selectedPlayer];
+  updateToggle('ptog-'+sid, availability[key][sid][selectedPlayer]);
+  saveData();
+};
+
+// Manager day detail
+window.openMgrDay = d => {
+  mOpenDay = d;
+  const key = getKey(mYear,mMonth,d);
+  ensureDay(key);
+  const dow = DAY_LABELS[new Date(mYear,mMonth,d).getDay()];
+  let html = `<div class="detail-title">${mMonth+1}月${d}日（${dow}）</div>`;
+  SLOTS.forEach((s,si) => {
+    let rows = members.map((m,mi) => {
+      const on = !!(availability[key][s.id]&&availability[key][s.id][m.id]);
+      return `<div class="slot-member-row">
+        <div class="avatar" style="width:28px;height:28px;font-size:11px;background:${mc(mi)}22;color:${mc(mi)}">${m.name.slice(0,2)}</div>
+        <span style="font-size:13px">${m.name}</span>
+        ${mkToggle(`mtog-${s.id}-${m.id}`, on, `toggleM('${s.id}',${m.id})`)}
+      </div>`;
+    }).join('');
+    html += `<div class="slot-block">
+      <div class="slot-hdr">
+        <span class="slot-time" style="color:${SLOT_COLORS[si]}">${s.label}</span>
+        <button class="btn btn-sm btn-green" onclick="allSlot('${key}','${s.id}')">全員OK</button>
+      </div>
+      <div class="slot-members">${rows}</div>
+    </div>`;
+  });
+  document.getElementById('m-day-detail-content').innerHTML = html;
+  document.getElementById('m-day-detail').style.display = 'block';
+  document.getElementById('m-cal-wrap').style.display = 'none';
+  document.getElementById('m-summary-section').style.display = 'none';
+};
+window.closeMgrDetail = () => {
+  mOpenDay = null;
+  document.getElementById('m-day-detail').style.display = 'none';
+  document.getElementById('m-cal-wrap').style.display = 'block';
+  document.getElementById('m-summary-section').style.display = 'block';
+  renderMgrCal(); renderMgrSummary();
+};
+window.toggleM = (sid, memberId) => {
+  const key = getKey(mYear,mMonth,mOpenDay);
+  ensureDay(key);
+  availability[key][sid][memberId] = !availability[key][sid][memberId];
+  updateToggle(`mtog-${sid}-${memberId}`, availability[key][sid][memberId]);
+  saveData();
+};
+window.allSlot = (key, sid) => {
+  ensureDay(key);
+  members.forEach(m => availability[key][sid][m.id] = true);
+  openMgrDay(mOpenDay); saveData();
+};
+
+// Summary
+function renderMgrSummary() {
+  const el = document.getElementById('m-summary');
+  const dim = new Date(mYear,mMonth+1,0).getDate(), total = members.length;
+  let days = [];
+  for(let d=1;d<=dim;d++){
+    const key=getKey(mYear,mMonth,d);
+    if(SLOTS.some(s=>getSlotCount(key,s.id)>0)) days.push({d,key});
+  }
+  if(!days.length){el.innerHTML='<div class="empty-msg">まだ日程が登録されていません</div>';return;}
+  el.innerHTML = days.map(({d,key})=>{
+    const dow=DAY_LABELS[new Date(mYear,mMonth,d).getDay()];
+    let rows=SLOTS.map((s,si)=>{
+      const cnt=getSlotCount(key,s.id);
+      const bc=cnt===0?'badge-none':cnt===total&&total>0?'badge-full':'badge-partial';
+      const bt=cnt===0?'-':cnt===total&&total>0?'全員OK':`${cnt}/${total}人`;
+      let dots=members.map((m,mi)=>{
+        const on=!!(availability[key]&&availability[key][s.id]&&availability[key][s.id][m.id]);
+        return`<div class="mini-dot" style="background:${mc(mi)};opacity:${on?1:0.15}"></div>`;
+      }).join('');
+      return`<div class="summary-slot-row">
+        <span style="font-size:12px;font-family:'DM Mono',monospace;color:${SLOT_COLORS[si]};min-width:100px">${s.label}</span>
+        <span class="badge ${bc}">${bt}</span>
+        <div class="mini-dots">${dots}</div>
+      </div>`;
+    }).join('');
+    return`<div class="summary-day">
+      <div style="font-size:14px;font-weight:600;margin-bottom:10px">${mMonth+1}月${d}日（${dow}）</div>${rows}
+    </div>`;
+  }).join('');
+}
+
+function renderAll() {
+  renderMgrMembers(); renderPlayerBtns();
+  renderPlayerCal(); renderMgrCal(); renderMgrSummary();
+}
+
+document.getElementById('mgr-new-member').addEventListener('keydown', e => { if(e.key==='Enter') addMember(); });
+</script>
+</body>
+</html>
